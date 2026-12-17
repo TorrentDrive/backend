@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.8.1] - 2026-12-17
+
+* fix(storage): prevent unconfigured OAuth stubs, allow in-place Google Drive reconnect, and fail over active jobs on disconnect (2fd9cb2)
+
 ## [2.8.0] - 2026-12-17
 
 * feat(security): harden outbound requests, sessions and stored credentials (bf44379)
