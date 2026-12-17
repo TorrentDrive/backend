@@ -6,9 +6,8 @@
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 WORKDIR /src
 
-# Copy solution, shared build properties, and project files for dependency restoration
+# Copy shared build properties and project files for dependency restoration
 COPY Directory.Build.props .
-COPY TorrentDrive.sln .
 COPY TorrentDrive.Core/TorrentDrive.Core.csproj TorrentDrive.Core/
 COPY TorrentDrive.Application/TorrentDrive.Application.csproj TorrentDrive.Application/
 COPY TorrentDrive.Infrastructure/TorrentDrive.Infrastructure.csproj TorrentDrive.Infrastructure/
@@ -18,7 +17,7 @@ COPY TorrentDrive.GoogleDrive.Worker/TorrentDrive.GoogleDrive.Worker.csproj Torr
 COPY TorrentDrive.S3.Worker/TorrentDrive.S3.Worker.csproj TorrentDrive.S3.Worker/
 
 # Restore dependencies
-RUN dotnet restore TorrentDrive.sln
+RUN dotnet restore TorrentDrive.API/TorrentDrive.API.csproj
 
 # Copy all source code
 COPY TorrentDrive.Core/ TorrentDrive.Core/
@@ -47,7 +46,7 @@ RUN apt-get update     && apt-get install -y --no-install-recommends curl     &&
 RUN groupadd -r appuser && useradd -r -g appuser appuser
 
 # Create downloads mount point
-RUN mkdir -p /app/downloads
+RUN mkdir -p /app/downloads /app/keys
 
 # Copy published output
 COPY --from=build /app/publish .

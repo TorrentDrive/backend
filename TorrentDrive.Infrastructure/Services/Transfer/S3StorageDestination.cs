@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Text.Json;
-using Amazon.S3;
 using Microsoft.Extensions.Logging;
 using TorrentDrive.Core.Entities.Jobs;
 using TorrentDrive.Core.Entities.Torrents;
@@ -8,6 +7,7 @@ using TorrentDrive.Core.Enums;
 using TorrentDrive.Core.Exceptions;
 using TorrentDrive.Core.Interfaces;
 using TorrentDrive.Core.DTOs.Storage.S3;
+using TorrentDrive.Infrastructure.Security;
 
 namespace TorrentDrive.Infrastructure.Services.Transfer
 {
@@ -15,6 +15,7 @@ namespace TorrentDrive.Infrastructure.Services.Transfer
         IS3JobService s3JobService,
         ILoggerFactory loggerFactory,
         IJobExecutionTracker executionTracker,
+        IOutboundUrlValidator outboundUrlValidator,
         ILogger<S3StorageDestination> logger) : IStorageDestination
     {
         private const string LogPrefix = "[S3:ADAPTER]";
@@ -36,13 +37,7 @@ namespace TorrentDrive.Infrastructure.Services.Transfer
         {
             var (accessKey, secretKey, endpoint, bucketName) = await s3JobService.VerifyAndGetCredentialsAsync(job.StorageProfile!, cancellationToken);
 
-            var s3Config = new AmazonS3Config
-            {
-                ServiceURL = endpoint,
-                ForcePathStyle = true
-            };
-
-            using var s3Client = new AmazonS3Client(accessKey, secretKey, s3Config);
+            using var s3Client = GuardedS3Client.Create(outboundUrlValidator, endpoint, accessKey, secretKey, bucketName);
             var s3UploadService = new S3ResumableUploadService(s3Client, loggerFactory.CreateLogger<S3ResumableUploadService>());
 
             _activeUploadService = s3UploadService;

@@ -7,7 +7,7 @@ using TorrentDrive.Core.Interfaces;
 
 namespace TorrentDrive.Application.Services.Storage
 {
-    public class S3StorageService(IUnitOfWork unitOfWork) : IS3StorageService
+    public class S3StorageService(IUnitOfWork unitOfWork, IOutboundUrlValidator outboundUrlValidator) : IS3StorageService
     {
         public async Task<StorageProfileResultDto> ConfigureS3StorageAsync(
             int userId,
@@ -35,6 +35,9 @@ namespace TorrentDrive.Application.Services.Storage
 
             if (string.IsNullOrWhiteSpace(s3Region))
                 throw new ValidationException("InvalidS3Config", "S3 region is required");
+
+            outboundUrlValidator.ValidateS3Endpoint(s3Endpoint);
+            StorageProfileValidator.ValidateS3BucketName(s3BucketName);
 
             var credentialsJson = System.Text.Json.JsonSerializer.Serialize(new
             {

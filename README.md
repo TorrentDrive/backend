@@ -72,6 +72,17 @@ The API reference and every configuration key are documented at [tc.gitnasr.com/
 
 ---
 
+## Security settings
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SECURITY_ALLOWED_INTERNAL_HOSTS` | empty | Private hosts that may be reached, such as a self-hosted MinIO |
+| `SECURITY_ALLOW_INSECURE_S3_HTTP` | `false` | Allow `http://` S3 endpoints |
+
+Backend images run outside the all-in-one also need `Security__DataProtectionKeysPath`, a persistent
+volume shared by the API and every worker. Run the tests with `dotnet test TorrentDrive.sln`. The
+reasoning is in [ADR-0007](docs/adr/0007-outbound-guard-and-credential-encryption.md).
+
 ## Repositories
 
 | Repository | Contents |

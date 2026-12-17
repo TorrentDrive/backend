@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TorrentDrive.API.Extensions;
 using TorrentDrive.Core.DTOs.Auth;
 using TorrentDrive.Core.Interfaces;
 
@@ -13,6 +15,7 @@ public class AuthController(IAuthService authService) : BaseApiController
     /// wizard and stored hashed on the user row.
     /// </summary>
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimitingExtensions.Login)]
     public async Task<IActionResult> LoginAsync([FromBody] LoginRequestDto request)
     {
         var response = await authService.LoginAsync(request.Email, request.Password);

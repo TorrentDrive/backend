@@ -18,6 +18,12 @@ namespace TorrentDrive.Core.Entities
         /// </summary>
         public string? PasswordHash { get; set; }
 
+        /// <summary>
+        /// Copied into every JWT and compared on each request. Changing it signs out every
+        /// existing token for this account.
+        /// </summary>
+        public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
+
         // Navigation properties
         public ICollection<UserStorageProfile> StorageProfiles { get; set; } = [];
         public ICollection<RequestedFile> UploadedTorrentFiles { get; set; } = [];

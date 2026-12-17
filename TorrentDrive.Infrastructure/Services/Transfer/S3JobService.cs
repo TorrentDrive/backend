@@ -7,6 +7,7 @@ using TorrentDrive.Core.Entities.Jobs;
 using TorrentDrive.Core.Enums;
 using TorrentDrive.Core.Exceptions;
 using TorrentDrive.Core.Interfaces;
+using TorrentDrive.Infrastructure.Security;
 
 namespace TorrentDrive.Infrastructure.Services.Transfer
 {
@@ -16,6 +17,7 @@ namespace TorrentDrive.Infrastructure.Services.Transfer
     public class S3JobService(
         IRedisLockService redisLockService,
         IUnitOfWork unitOfWork,
+        IOutboundUrlValidator outboundUrlValidator,
         ILogger<S3JobService> logger) : IS3JobService
     {
         public async Task<(string AccessKey, string SecretKey, string Endpoint, string BucketName)>
@@ -88,15 +90,8 @@ namespace TorrentDrive.Infrastructure.Services.Transfer
         {
             const string logPrefix = "[S3_JOB_SERVICE]";
 
-            var config = new AmazonS3Config
-            {
-                ServiceURL = endpoint,
-                ForcePathStyle = true,
-                Timeout = TimeSpan.FromSeconds(10),
-                MaxErrorRetry = 1
-            };
-
-            using var s3Client = new AmazonS3Client(accessKey, secretKey, config);
+            using var s3Client = GuardedS3Client.Create(
+                outboundUrlValidator, endpoint, accessKey, secretKey, bucketName, TimeSpan.FromSeconds(10), maxErrorRetry: 1);
 
             try
             {
@@ -124,7 +119,7 @@ namespace TorrentDrive.Infrastructure.Services.Transfer
             catch (AmazonS3Exception ex)
             {
                 logger.LogError(ex, "{LogPrefix} S3 error testing bucket access | Bucket: {Bucket} | StatusCode: {Status}", logPrefix, bucketName, ex.StatusCode);
-                throw new ExternalServiceException("S3Error", $"S3 error: {ex.Message}");
+                throw new ExternalServiceException("S3Error", "The S3 provider rejected the request.");
             }
         }
 

@@ -1,4 +1,4 @@
-
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
@@ -16,6 +16,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TorrentDrive.GoogleDrive.Worker", "TorrentDrive.GoogleDrive.Worker\TorrentDrive.GoogleDrive.Worker.csproj", "{4C722B35-1F4F-806C-B8D1-9473534610C5}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TorrentDrive.S3.Worker", "TorrentDrive.S3.Worker\TorrentDrive.S3.Worker.csproj", "{AF3D91CC-160D-448A-848A-E7A773427743}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TorrentDrive.Tests", "TorrentDrive.Tests\TorrentDrive.Tests.csproj", "{28D38084-DBCF-46F8-A336-0680F9C72B3D}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -111,6 +113,18 @@ Global
 		{AF3D91CC-160D-448A-848A-E7A773427743}.Release|x64.Build.0 = Release|Any CPU
 		{AF3D91CC-160D-448A-848A-E7A773427743}.Release|x86.ActiveCfg = Release|Any CPU
 		{AF3D91CC-160D-448A-848A-E7A773427743}.Release|x86.Build.0 = Release|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Debug|x64.Build.0 = Debug|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Debug|x86.Build.0 = Debug|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Release|x64.ActiveCfg = Release|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Release|x64.Build.0 = Release|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Release|x86.ActiveCfg = Release|Any CPU
+		{28D38084-DBCF-46F8-A336-0680F9C72B3D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

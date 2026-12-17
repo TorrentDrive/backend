@@ -40,7 +40,6 @@ WORKDIR /src
 
 # Copy solution and project files for dependency restoration
 COPY Directory.Build.props .
-COPY TorrentDrive.sln .
 COPY TorrentDrive.Core/TorrentDrive.Core.csproj TorrentDrive.Core/
 COPY TorrentDrive.Application/TorrentDrive.Application.csproj TorrentDrive.Application/
 COPY TorrentDrive.Infrastructure/TorrentDrive.Infrastructure.csproj TorrentDrive.Infrastructure/
@@ -49,7 +48,11 @@ COPY TorrentDrive.Worker/TorrentDrive.Worker.csproj TorrentDrive.Worker/
 COPY TorrentDrive.GoogleDrive.Worker/TorrentDrive.GoogleDrive.Worker.csproj TorrentDrive.GoogleDrive.Worker/
 COPY TorrentDrive.S3.Worker/TorrentDrive.S3.Worker.csproj TorrentDrive.S3.Worker/
 
-RUN dotnet restore TorrentDrive.sln
+# By project, not by solution: the solution also lists the tests, which the image
+# does not need.
+RUN for p in API Worker GoogleDrive.Worker S3.Worker; do \
+      dotnet restore "TorrentDrive.$p/TorrentDrive.$p.csproj" || exit 1; \
+    done
 
 # Copy all source code
 COPY TorrentDrive.Core/ TorrentDrive.Core/

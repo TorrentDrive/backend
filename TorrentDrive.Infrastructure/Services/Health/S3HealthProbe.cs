@@ -7,7 +7,9 @@ using TorrentDrive.Core.DTOs.Storage;
 using TorrentDrive.Core.DTOs.Storage.S3;
 using TorrentDrive.Core.Entities.Jobs;
 using TorrentDrive.Core.Enums;
+using TorrentDrive.Core.Exceptions;
 using TorrentDrive.Core.Interfaces;
+using TorrentDrive.Infrastructure.Security;
 
 namespace TorrentDrive.Infrastructure.Services.Health
 {
@@ -15,7 +17,7 @@ namespace TorrentDrive.Infrastructure.Services.Health
     /// Verifies an S3-compatible profile with a single-key ListObjectsV2 against the
     /// configured bucket. S3 reports no account quota, so quota fields stay null.
     /// </summary>
-    public class S3HealthProbe(ILogger<S3HealthProbe> logger) : IStorageHealthProbe
+    public class S3HealthProbe(IOutboundUrlValidator outboundUrlValidator, ILogger<S3HealthProbe> logger) : IStorageHealthProbe
     {
         public StorageProviderType ProviderType => StorageProviderType.S3;
 
@@ -43,15 +45,9 @@ namespace TorrentDrive.Infrastructure.Services.Health
 
             try
             {
-                var config = new AmazonS3Config
-                {
-                    ServiceURL = credentials.Endpoint,
-                    ForcePathStyle = true,
-                    Timeout = TimeSpan.FromSeconds(10),
-                    MaxErrorRetry = 1
-                };
-
-                using var client = new AmazonS3Client(credentials.AccessKey, credentials.SecretKey, config);
+                using var client = GuardedS3Client.Create(
+                    outboundUrlValidator, credentials.Endpoint, credentials.AccessKey, credentials.SecretKey,
+                    credentials.BucketName, TimeSpan.FromSeconds(10), maxErrorRetry: 1);
 
                 await client.ListObjectsV2Async(
                     new ListObjectsV2Request { BucketName = credentials.BucketName, MaxKeys = 1 },
@@ -63,18 +59,25 @@ namespace TorrentDrive.Infrastructure.Services.Health
             {
                 throw;
             }
+            catch (ValidationException ex)
+            {
+                // A policy rejection, decided before any network traffic, so it reveals
+                // nothing about what is listening. The owner needs to know how to fix it.
+                logger.LogWarning(ex, "S3 health probe refused the profile | ProfileId: {ProfileId}", profile.Id);
+                return StorageProbeResult.Unhealthy("NotConfigured", ex.Message, requiresUserAction: true);
+            }
             catch (AmazonS3Exception ex)
             {
                 var classified = ClassifyFailure(ex);
                 if (classified != null) return classified;
 
                 logger.LogWarning(ex, "S3 health probe failed | ProfileId: {ProfileId}", profile.Id);
-                return StorageProbeResult.Unhealthy("ProviderError", $"S3 returned {ex.ErrorCode}: {ex.Message}");
+                return StorageProbeResult.Unhealthy("ProviderError", "The S3 provider rejected the request.");
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "S3 health probe failed | ProfileId: {ProfileId}", profile.Id);
-                return StorageProbeResult.Unhealthy("Unreachable", $"Could not reach S3 endpoint: {ex.Message}");
+                return StorageProbeResult.Unhealthy("Unreachable", "Could not connect to the configured S3 endpoint.");
             }
         }
 

@@ -1,3 +1,4 @@
+using System.Text;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
@@ -6,6 +7,7 @@ using TorrentDrive.API.Extensions;
 using TorrentDrive.API.Filters;
 using TorrentDrive.Application.Extensions;
 using TorrentDrive.Infrastructure.Extensions;
+using TorrentDrive.Infrastructure.Security;
 using TorrentDrive.Infrastructure.Services;
 
 const string ServiceName = "torrentdrive-api";
@@ -39,6 +41,12 @@ try
 
     Log.Information("Starting {ServiceName}", ServiceName);
 
+    // A short or missing key would otherwise surface on the first login attempt.
+    if (Encoding.UTF8.GetByteCount(builder.Configuration["Jwt:Key"] ?? string.Empty) < 32)
+    {
+        throw new InvalidOperationException("Jwt:Key (JWT_SECRET) is missing or shorter than 32 bytes.");
+    }
+
     // Infrastructure
     builder.Services.AddSharedDatabase(builder.Configuration);
     builder.Services.AddSharedRedis(builder.Configuration);
@@ -50,6 +58,7 @@ try
     builder.Services.AddInfrastructureServices(builder.Configuration);
     builder.Services.AddApiServices(builder.Configuration);
     builder.Services.AddIdentityServices(builder.Configuration);
+    builder.Services.AddApiRateLimiting();
     builder.Services.AddHttpClient();
     builder.Services.AddHealthChecks();
 
@@ -151,6 +160,8 @@ try
                     logger.LogInformation("Advisory lock acquired. Checking for pending database migrations...");
                     await context.Database.MigrateAsync();
                     logger.LogInformation("Database migrations applied successfully");
+
+                    await CredentialEncryptionMigrator.RunAsync(context, logger);
                 }
                 finally
                 {
@@ -189,6 +200,8 @@ try
 
     app.UseAuthentication();
     app.UseAuthorization();
+    // After authentication, so limits on signed-in endpoints are per user.
+    app.UseRateLimiter();
 
     app.UseHangfireDashboard("/hangfire", new DashboardOptions
     {

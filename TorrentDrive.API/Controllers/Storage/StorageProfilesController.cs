@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TorrentDrive.API.Extensions;
 using TorrentDrive.Core.Interfaces;
 
 namespace TorrentDrive.API.Controllers.Storage
@@ -24,16 +26,19 @@ namespace TorrentDrive.API.Controllers.Storage
         /// unless <paramref name="refresh"/> is set, which forces a live provider call.
         /// </summary>
         [HttpGet("profiles/health")]
+        [EnableRateLimiting(RateLimitingExtensions.HealthCheck)]
         public async Task<IActionResult> GetStorageProfilesHealth([FromQuery] bool refresh = false, CancellationToken ct = default)
             => Ok(await storageProfileHealthService.GetHealthForUserAsync(UserId, refresh, ct));
 
         /// <summary>Connection health for a single profile.</summary>
         [HttpGet("profiles/{id:int}/health")]
+        [EnableRateLimiting(RateLimitingExtensions.HealthCheck)]
         public async Task<IActionResult> GetStorageProfileHealth(int id, [FromQuery] bool refresh = false, CancellationToken ct = default)
             => Ok(await storageProfileHealthService.GetHealthAsync(UserId, id, refresh, ct));
 
         /// <summary>Runs a live connection test against the profile, bypassing the cache.</summary>
         [HttpPost("profiles/{id:int}/health/check")]
+        [EnableRateLimiting(RateLimitingExtensions.HealthCheck)]
         public async Task<IActionResult> CheckStorageProfileHealth(int id, CancellationToken ct = default)
             => Ok(await storageProfileHealthService.GetHealthAsync(UserId, id, forceRefresh: true, ct));
 

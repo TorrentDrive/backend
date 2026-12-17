@@ -7,6 +7,7 @@ using TorrentDrive.Application.Services.Torrent;
 using TorrentDrive.Core.Entities.Jobs;
 using TorrentDrive.Core.Enums;
 using TorrentDrive.Core.Interfaces;
+using TorrentDrive.Core.Options;
 using TorrentDrive.Core.Interfaces.Hangfire;
 using System.Linq.Expressions;
 using TorrentDrive.Infrastructure.Workers;
@@ -201,7 +202,7 @@ namespace TorrentDrive.Worker.Services
                 // Fallback to HTTP for backwards compatibility
                 Logger.LogInformation("{LogPrefix} Downloading torrent file | JobId: {JobId} | Url: {Url}",
                     LogPrefix, job.Id, path);
-                var httpClient = httpClientFactory.CreateClient();
+                var httpClient = httpClientFactory.CreateClient(SecurityOptions.SafeExternalClient);
                 httpClient.DefaultRequestHeaders.UserAgent.Clear();
                 httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(ITrackerScraper.DefaultTrackerUserAgent);
                 var torrentBytes = await httpClient.GetByteArrayAsync(path, cancellationToken);
@@ -417,7 +418,7 @@ namespace TorrentDrive.Worker.Services
 
             var factories = Factories.Default.WithHttpClientCreator(_ =>
             {
-                var client = httpClientFactory.CreateClient();
+                var client = httpClientFactory.CreateClient(SecurityOptions.SafeExternalClient);
                 client.DefaultRequestHeaders.UserAgent.Clear();
                 client.DefaultRequestHeaders.UserAgent.ParseAdd(ITrackerScraper.DefaultTrackerUserAgent);
                 client.Timeout = TimeSpan.FromSeconds(15);

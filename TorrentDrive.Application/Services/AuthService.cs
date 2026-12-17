@@ -20,6 +20,8 @@ namespace TorrentDrive.Application.Services
         ITokenService tokenService,
         IUserService userService,
         IPasswordHasher passwordHasher,
+        IUnitOfWork unitOfWork,
+        ISystemSettingsService systemSettingsService,
         ILogger<AuthService> logger
         ) : IAuthService
     {
@@ -56,7 +58,7 @@ namespace TorrentDrive.Application.Services
             // Fall back to the configured password so its owner can still set a real one.
             var verified = user.PasswordHash != null
                 ? passwordHasher.Verify(user.PasswordHash, currentPassword)
-                : LegacyPasswordMatches(user.Email, currentPassword);
+                : await LegacyFallbackAllowedAsync() && LegacyPasswordMatches(user.Email, currentPassword);
 
             if (!verified)
             {
@@ -64,6 +66,8 @@ namespace TorrentDrive.Application.Services
                 throw new UnauthorizedException("InvalidCredentials", "Current password is incorrect.");
             }
 
+            // Saved together with the hash: every token issued before this stops working.
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
             await userService.SetPasswordHashAsync(user, passwordHasher.Hash(newPassword));
 
             logger.LogInformation("Password changed | UserId: {UserId}", user.Id);
@@ -78,7 +82,7 @@ namespace TorrentDrive.Application.Services
         /// </summary>
         private async Task<User?> TryLegacyAdminLoginAsync(string email, string password, User? existing)
         {
-            if (!LegacyPasswordMatches(email, password)) return null;
+            if (!await LegacyFallbackAllowedAsync() || !LegacyPasswordMatches(email, password)) return null;
 
             var name = configuration["ADMIN_NAME"] ?? "TorrentDrive Admin";
             var user = existing ?? await userService.CreateUser(email, name);
@@ -90,6 +94,18 @@ namespace TorrentDrive.Application.Services
                 + "ADMIN_EMAIL and ADMIN_PASSWORD can now be removed | UserId: {UserId}", user.Id);
 
             return user;
+        }
+
+        /// <summary>
+        /// The plaintext environment password works only until the instance has a real one:
+        /// setup completed, or any account with a password hash.
+        /// </summary>
+        private async Task<bool> LegacyFallbackAllowedAsync()
+        {
+            var settings = await systemSettingsService.GetOrCreateAsync();
+            if (settings.SetupCompletedAt != null) return false;
+
+            return await unitOfWork.Repository<User>().FirstOrDefaultAsync(u => u.PasswordHash != null) == null;
         }
 
         private bool LegacyPasswordMatches(string email, string password)

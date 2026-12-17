@@ -24,6 +24,9 @@ x-backend-env: &backend-env
   Jwt__Issuer: ${JWT_ISSUER:-TorrentDrive_API}
   Jwt__Audience: ${JWT_AUDIENCE:-TorrentDrive_Client}
   TORRENT_DOWNLOAD_PATH: /data/downloads
+  Security__DataProtectionKeysPath: /app/keys
+  Security__AllowedInternalHosts: ${SECURITY_ALLOWED_INTERNAL_HOSTS:-}
+  Security__AllowInsecureS3Http: ${SECURITY_ALLOW_INSECURE_S3_HTTP:-false}
   ASPNETCORE_ENVIRONMENT: Production
 
 services:
@@ -66,6 +69,7 @@ services:
       ASPNETCORE_URLS: http://+:8080
     volumes:
       - downloads:/data/downloads
+      - dataprotection-keys:/app/keys
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/health/ready || exit 1"]
       interval: 30s
@@ -94,6 +98,7 @@ services:
     environment: *backend-env
     volumes:
       - downloads:/data/downloads
+      - dataprotection-keys:/app/keys
     depends_on:
       api:
         condition: service_healthy
@@ -104,6 +109,7 @@ services:
     environment: *backend-env
     volumes:
       - downloads:/data/downloads
+      - dataprotection-keys:/app/keys
     depends_on:
       api:
         condition: service_healthy
@@ -114,6 +120,7 @@ services:
     environment: *backend-env
     volumes:
       - downloads:/data/downloads
+      - dataprotection-keys:/app/keys
     depends_on:
       api:
         condition: service_healthy
@@ -124,3 +131,6 @@ volumes:
   # Shared by the API and all three workers: the torrent worker writes files
   # here and the upload workers read them back.
   downloads:
+  # Keys for the credentials stored in the database, shared by the API and all
+  # three workers. Back it up together with the database.
+  dataprotection-keys:

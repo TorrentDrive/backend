@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using TorrentDrive.Core.Interfaces;
+using TorrentDrive.Infrastructure.Security;
 using TorrentDrive.Infrastructure.Services;
 using TorrentDrive.Application.Services.Google_Drive;
 using TorrentDrive.Application.Services.Setup;
@@ -72,6 +73,21 @@ namespace TorrentDrive.Infrastructure.Extensions
         }
 
         /// <summary>
+        /// Registers the policy for user-supplied network destinations, and the
+        /// "SafeExternal" HttpClient that enforces it. Every host gets it through
+        /// <see cref="AddStorageRoutingServices"/>.
+        /// </summary>
+        public static IServiceCollection AddOutboundGuard(this IServiceCollection services, IConfiguration configuration)
+        {
+            services.TryAddSingleton<IOutboundUrlValidator>(_ => new OutboundUrlValidator(configuration));
+
+            services.AddHttpClient(SecurityOptions.SafeExternalClient)
+                .ConfigurePrimaryHttpMessageHandler(sp => sp.GetRequiredService<IOutboundUrlValidator>().CreateHandler());
+
+            return services;
+        }
+
+        /// <summary>
         /// Registers storage connection health probing and upload failover routing.
         /// Called by the API through <see cref="AddInfrastructureServices"/>, and directly
         /// by the upload workers, which build their own service collections.
@@ -97,6 +113,7 @@ namespace TorrentDrive.Infrastructure.Extensions
             // Probe dependencies. TryAdd keeps this safe in hosts (the API, the Drive
             // worker) that already register them; the S3 worker gets them from here.
             services.AddHttpClient();
+            services.AddOutboundGuard(configuration);
             services.TryAddScoped<IGoogleDriveJobService, GoogleDriveJobService>();
             services.TryAddScoped<IUploadProgressContext, UploadProgressContext>();
 

@@ -57,6 +57,7 @@ namespace TorrentDrive.Core.Configuration
             typeof(ObservabilityOptions),
             typeof(UploadRoutingOptions),
             typeof(AdminSeedOptions),
+            typeof(SecurityOptions),
         };
 
         public static IReadOnlyList<ConfigEntry> Describe()

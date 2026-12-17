@@ -34,6 +34,25 @@ namespace TorrentDrive.Application.Validators
                 throw new ValidationException("InvalidRedirectUri", "Redirect URI is required");
         }
 
+        public static void ValidateS3BucketName(string? bucketName)
+        {
+            if (bucketName == null || !BucketNamePattern().IsMatch(bucketName) || bucketName.Contains(".."))
+                throw new ValidationException("InvalidS3BucketName",
+                    "Bucket name must be 3-63 lowercase letters, numbers, dots or hyphens, start and end with a letter or number, and contain no '..'");
+        }
+
+        /// <summary>
+        /// The looser rule applied when connecting: profiles saved before the strict rule
+        /// keep working, but none of them can steer the request path.
+        /// </summary>
+        public static bool IsPathSafeBucketName(string? bucketName) =>
+            !string.IsNullOrWhiteSpace(bucketName) &&
+            !bucketName.Contains("..") &&
+            !bucketName.Any(c => char.IsControl(c) || c is '/' or '\\' or '?' or '#' or '%');
+
+        [GeneratedRegex(@"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\z")]
+        private static partial Regex BucketNamePattern();
+
         [GeneratedRegex(@"^[a-zA-Z0-9\s\-_]+$")]
         private static partial Regex AllowedProfileNamePattern();
     }

@@ -5,6 +5,7 @@ using System.Text;
 using MonoTorrent.BEncoding;
 using TorrentDrive.Core.DTOs.Torrents;
 using TorrentDrive.Core.Interfaces;
+using TorrentDrive.Core.Options;
 
 namespace TorrentDrive.Application.Services.Torrent
 {
@@ -12,7 +13,7 @@ namespace TorrentDrive.Application.Services.Torrent
     /// Multi-protocol tracker scraper supporting BEP 15 (UDP) and BEP 48 (HTTP/HTTPS)
     /// with bounded DNS/socket timeouts and mainstream BitTorrent client headers.
     /// </summary>
-    public class UdpTrackerScraper(IHttpClientFactory httpClientFactory) : ITrackerScraper
+    public class UdpTrackerScraper(IHttpClientFactory httpClientFactory, IOutboundUrlValidator outboundUrlValidator) : ITrackerScraper
     {
         private const long PROTOCOL_ID = 0x41727101980;
         private const string ClientUserAgent = ITrackerScraper.DefaultTrackerUserAgent;
@@ -93,15 +94,14 @@ namespace TorrentDrive.Application.Services.Torrent
         private async Task<ScrapeResult> ScrapeUdpTrackerAsync(string trackerUrl, byte[] infoHash)
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            using var udpClient = new UdpClient();
-
             try
             {
                 var uri = new Uri(trackerUrl);
 
                 using var dnsCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
                 dnsCts.CancelAfter(StepTimeout);
-                var ipAddresses = await Dns.GetHostAddressesAsync(uri.Host, dnsCts.Token);
+                // Throws for any internal address; packets then go only to a checked IP.
+                var ipAddresses = await outboundUrlValidator.ResolveAsync(uri.DnsSafeHost, dnsCts.Token);
 
                 var ip =
                     ipAddresses.FirstOrDefault(i => i.AddressFamily == AddressFamily.InterNetwork) ??
@@ -110,6 +110,7 @@ namespace TorrentDrive.Application.Services.Torrent
                 if (ip == null)
                     return new ScrapeResult(0, 0, 0, false);
 
+                using var udpClient = new UdpClient(ip.AddressFamily);
                 udpClient.Connect(ip, uri.Port);
 
                 // 1. BEP 15 CONNECT
@@ -178,7 +179,7 @@ namespace TorrentDrive.Application.Services.Torrent
                     return new ScrapeResult(0, 0, 0, false);
 
                 using var cts = new CancellationTokenSource(HttpScrapeTimeout);
-                var client = httpClientFactory.CreateClient();
+                var client = httpClientFactory.CreateClient(SecurityOptions.SafeExternalClient);
                 using var request = new HttpRequestMessage(HttpMethod.Get, scrapeUrl);
                 request.Headers.UserAgent.ParseAdd(ClientUserAgent);
                 request.Headers.TryAddWithoutValidation("Accept-Encoding", "gzip, deflate");
@@ -229,8 +230,21 @@ namespace TorrentDrive.Application.Services.Torrent
             }
         }
 
-        private static string? BuildHttpScrapeUrl(string announceUrl, byte[] infoHash)
+        internal string? BuildHttpScrapeUrl(string announceUrl, byte[] infoHash)
         {
+            // Checked on the raw text: Uri turns backslashes into slashes and collapses
+            // dot segments, while the string below is what gets requested.
+            var decodedPath = Uri.UnescapeDataString(announceUrl.Split('?', '#')[0]);
+
+            if (announceUrl.Contains('\\') || announceUrl.Any(char.IsControl) ||
+                decodedPath.Contains('\\') || decodedPath.Split('/').Any(s => s is "." or "..") ||
+                !Uri.TryCreate(announceUrl, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                !outboundUrlValidator.IsHostPermitted(uri.DnsSafeHost))
+            {
+                return null;
+            }
+
             // BEP 48: Find the last '/' in the announce URL. If the text immediately following
             // that '/' starts with "announce", replace "announce" with "scrape".
             int lastSlash = announceUrl.LastIndexOf('/');

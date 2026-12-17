@@ -165,6 +165,16 @@ export TORRENT_DOWNLOAD_PATH="/data/downloads"
 # Settings tab first, then the environment override, then the default.
 export Hangfire__WorkerCount="${DB_WORKER_COUNT:-${HANGFIRE_WORKER_COUNT:-10}}"
 
+# Keys that encrypt stored S3 and OAuth credentials. Kept on the database volume
+# for the same reason as the secrets file: it has to outlive the container.
+export Security__DataProtectionKeysPath="${Security__DataProtectionKeysPath:-$PGDATA/dp-keys}"
+mkdir -p "$Security__DataProtectionKeysPath"
+chmod 700 "$Security__DataProtectionKeysPath"
+
+# Outbound network guard. Both are opt-in.
+export Security__AllowedInternalHosts="${SECURITY_ALLOWED_INTERNAL_HOSTS:-${Security__AllowedInternalHosts:-}}"
+export Security__AllowInsecureS3Http="${SECURITY_ALLOW_INSECURE_S3_HTTP:-${Security__AllowInsecureS3Http:-false}}"
+
 # JWT
 export Jwt__Key="${JWT_SECRET}"
 export Jwt__Issuer="${JWT_ISSUER:-TorrentDrive_API}"

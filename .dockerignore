@@ -5,6 +5,7 @@
 .vscode
 **/bin
 **/obj
+TorrentDrive.Tests
 frontend/node_modules
 frontend/.next
 

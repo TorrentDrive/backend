@@ -42,7 +42,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
 WORKDIR /app
 
 # Create mount points for block storage and temp directories
-RUN mkdir -p /mnt/torrents /mnt/backblaze /app/tmp /app/tmp/bundle /app/logs /app/data /app/downloads
+RUN mkdir -p /mnt/torrents /mnt/backblaze /app/tmp /app/tmp/bundle /app/logs /app/data /app/downloads /app/keys
 
 # Create non-root user
 RUN groupadd -r appuser && useradd -r -g appuser appuser

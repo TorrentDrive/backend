@@ -1,15 +1,22 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using TorrentDrive.Core.Entities;
 using TorrentDrive.Core.Entities.Jobs;
 using TorrentDrive.Core.Entities.Torrents;
+using TorrentDrive.Infrastructure.Security;
 
 namespace TorrentDrive.Infrastructure.Data
 {
     public class ApplicationDbContext : DbContext
     {
-        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+        private readonly IDataProtectionProvider _dataProtection;
+
+        public ApplicationDbContext(
+            DbContextOptions<ApplicationDbContext> options,
+            IDataProtectionProvider dataProtection)
             : base(options)
         {
+            _dataProtection = dataProtection;
         }
 
         // --- Core Entities ---
@@ -76,7 +83,8 @@ namespace TorrentDrive.Infrastructure.Data
             builder.Entity<UserStorageProfile>()
                 .Property(p => p.ProviderType).HasConversion<string>();
             builder.Entity<UserStorageProfile>()
-                .Property(p => p.CredentialsJson).HasColumnType("jsonb");
+                .Property(p => p.CredentialsJson).HasColumnType("jsonb")
+                .HasConversion(StoredSecret.Json(_dataProtection));
             builder.Entity<UserStorageProfile>()
                 .Property(p => p.HealthStatus).HasConversion<string>();
             builder.Entity<UserStorageProfile>()
@@ -103,6 +111,11 @@ namespace TorrentDrive.Infrastructure.Data
                 .HasForeignKey(c => c.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+
+
+            builder.Entity<UserOAuthCredential>()
+                .Property(c => c.ClientSecret)
+                .HasConversion(StoredSecret.Text(_dataProtection));
 
 
             // --- Jobs ---

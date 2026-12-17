@@ -46,6 +46,9 @@ services:
       - ASPNETCORE_URLS=http://+:8080
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-torrenclo};Username=${POSTGRES_USER:-torrenclo_user};Password=${POSTGRES_PASSWORD}
       - Redis__ConnectionString=redis:6379
+      - Security__DataProtectionKeysPath=/app/keys
+      - Security__AllowedInternalHosts=${SECURITY_ALLOWED_INTERNAL_HOSTS:-}
+      - Security__AllowInsecureS3Http=${SECURITY_ALLOW_INSECURE_S3_HTTP:-false}
       - TORRENT_DOWNLOAD_PATH=${TORRENT_DOWNLOAD_PATH:-/app/downloads}
       - Jwt__Key=${JWT_SECRET:?JWT_SECRET is required}
       - Jwt__Issuer=${JWT_ISSUER:-TorrenClou_API}
@@ -70,6 +73,7 @@ services:
         condition: service_healthy
     volumes:
       - downloads:/app/downloads
+      - dataprotection_keys:/app/keys
     networks:
       - default
       - dokploy-network
@@ -88,6 +92,9 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-torrenclo};Username=${POSTGRES_USER:-torrenclo_user};Password=${POSTGRES_PASSWORD}
       - Redis__ConnectionString=redis:6379
+      - Security__DataProtectionKeysPath=/app/keys
+      - Security__AllowedInternalHosts=${SECURITY_ALLOWED_INTERNAL_HOSTS:-}
+      - Security__AllowInsecureS3Http=${SECURITY_ALLOW_INSECURE_S3_HTTP:-false}
       - Hangfire__WorkerCount=${HANGFIRE_WORKER_COUNT:-10}
       - TORRENT_DOWNLOAD_PATH=${TORRENT_DOWNLOAD_PATH:-/app/downloads}
       - Jwt__Key=${JWT_SECRET:?JWT_SECRET is required}
@@ -109,6 +116,7 @@ services:
         condition: service_healthy
     volumes:
       - downloads:/app/downloads
+      - dataprotection_keys:/app/keys
     networks:
       - default
       - dokploy-network
@@ -121,6 +129,9 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-torrenclo};Username=${POSTGRES_USER:-torrenclo_user};Password=${POSTGRES_PASSWORD}
       - Redis__ConnectionString=redis:6379
+      - Security__DataProtectionKeysPath=/app/keys
+      - Security__AllowedInternalHosts=${SECURITY_ALLOWED_INTERNAL_HOSTS:-}
+      - Security__AllowInsecureS3Http=${SECURITY_ALLOW_INSECURE_S3_HTTP:-false}
       - TORRENT_DOWNLOAD_PATH=${TORRENT_DOWNLOAD_PATH:-/app/downloads}
       - Hangfire__WorkerCount=${HANGFIRE_WORKER_COUNT:-10}
       - Jwt__Key=${JWT_SECRET:?JWT_SECRET is required}
@@ -142,6 +153,7 @@ services:
         condition: service_healthy
     volumes:
       - downloads:/app/downloads
+      - dataprotection_keys:/app/keys
     networks:
       - default
       - dokploy-network
@@ -154,6 +166,9 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-torrenclo};Username=${POSTGRES_USER:-torrenclo_user};Password=${POSTGRES_PASSWORD}
       - Redis__ConnectionString=redis:6379
+      - Security__DataProtectionKeysPath=/app/keys
+      - Security__AllowedInternalHosts=${SECURITY_ALLOWED_INTERNAL_HOSTS:-}
+      - Security__AllowInsecureS3Http=${SECURITY_ALLOW_INSECURE_S3_HTTP:-false}
       - TORRENT_DOWNLOAD_PATH=${TORRENT_DOWNLOAD_PATH:-/app/downloads}
       - Hangfire__WorkerCount=${HANGFIRE_WORKER_COUNT:-10}
       - Jwt__Key=${JWT_SECRET:?JWT_SECRET is required}
@@ -175,6 +190,7 @@ services:
         condition: service_healthy
     volumes:
       - downloads:/app/downloads
+      - dataprotection_keys:/app/keys
     networks:
       - default
       - dokploy-network
@@ -183,6 +199,8 @@ volumes:
   postgres_data:
   redis_data:
   downloads:
+  # Keys for the credentials stored in the database. Back it up with postgres_data.
+  dataprotection_keys:
 
 networks:
   default:

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Serilog.Events;
@@ -155,6 +156,8 @@ namespace TorrentDrive.Infrastructure.Extensions
         /// </summary>
         public static IServiceCollection AddSharedDatabase(this IServiceCollection services, IConfiguration config)
         {
+            services.AddCredentialEncryption(config);
+
             services.AddDbContext<ApplicationDbContext>(options =>
             {
                 var interceptor = new UpdateAuditableEntitiesInterceptor();
@@ -166,6 +169,29 @@ namespace TorrentDrive.Infrastructure.Extensions
             services.AddScoped<IUnitOfWork, UnitOfWork>();
 
             return services;
+        }
+
+        /// <summary>
+        /// Data Protection keys for credentials at rest. The API and every worker must read
+        /// the same directory, or one process cannot decrypt what another wrote.
+        /// </summary>
+        private static void AddCredentialEncryption(this IServiceCollection services, IConfiguration config)
+        {
+            var dataProtection = services.AddDataProtection().SetApplicationName("TorrentDrive");
+            var keysPath = config["Security:DataProtectionKeysPath"];
+
+            if (!string.IsNullOrWhiteSpace(keysPath))
+            {
+                dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+            }
+            else if (config.GetValue<bool>("DOTNET_RUNNING_IN_CONTAINER"))
+            {
+                // The default location is inside the container and is deleted with it,
+                // taking every stored credential along.
+                throw new InvalidOperationException(
+                    "Security:DataProtectionKeysPath is not set. Mount a persistent volume shared by the API and " +
+                    "all workers and point Security__DataProtectionKeysPath at it.");
+            }
         }
 
         /// <summary>

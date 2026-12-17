@@ -18,6 +18,7 @@ namespace TorrentDrive.Infrastructure.Services
                 new Claim(ClaimTypes.Email, user.Email),
                 new Claim(ClaimTypes.GivenName, user.FullName),
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), // UserId
+                new Claim(ITokenService.SecurityStampClaim, user.SecurityStamp),
             };
 
             // 2. Key & Signature

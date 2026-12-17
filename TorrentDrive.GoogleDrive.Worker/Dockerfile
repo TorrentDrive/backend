@@ -40,7 +40,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
 WORKDIR /app
 
 # Create temp directories and downloads mount point
-RUN mkdir -p /app/tmp /app/tmp/bundle /app/logs /app/data /app/downloads
+RUN mkdir -p /app/tmp /app/tmp/bundle /app/logs /app/data /app/downloads /app/keys
 
 # Create non-root user
 RUN groupadd -r appuser && useradd -r -g appuser appuser

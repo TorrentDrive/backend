@@ -13,7 +13,9 @@ host = "${main_domain}"
 env = [
   "PUBLIC_FRONTEND_URL=https://${main_domain}",
   "NEXTAUTH_URL=https://${main_domain}",
-  "TORRENT_REQUIRE_ENCRYPTION=false"
+  "TORRENT_REQUIRE_ENCRYPTION=false",
+  "SECURITY_ALLOWED_INTERNAL_HOSTS=",
+  "SECURITY_ALLOW_INSECURE_S3_HTTP=false"
 ]
 
 mounts = []

@@ -46,6 +46,9 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-torrentdrive};Username=${POSTGRES_USER:-torrentdrive_user};Password=${POSTGRES_PASSWORD:-changeme}
       - Redis__ConnectionString=redis:6379
+      - Security__DataProtectionKeysPath=/app/keys
+      - Security__AllowedInternalHosts=${SECURITY_ALLOWED_INTERNAL_HOSTS:-}
+      - Security__AllowInsecureS3Http=${SECURITY_ALLOW_INSECURE_S3_HTTP:-false}
       - TORRENT_DOWNLOAD_PATH=${TORRENT_DOWNLOAD_PATH:-/app/downloads}
       - Jwt__Key=${JWT_SECRET}
       - Jwt__Issuer=${JWT_ISSUER:-TorrentDrive_API}
@@ -72,6 +75,7 @@ services:
         condition: service_healthy
     volumes:
       - downloads:/app/downloads
+      - dataprotection_keys:/app/keys
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
       interval: 10s
@@ -90,6 +94,9 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-torrentdrive};Username=${POSTGRES_USER:-torrentdrive_user};Password=${POSTGRES_PASSWORD:-changeme}
       - Redis__ConnectionString=redis:6379
+      - Security__DataProtectionKeysPath=/app/keys
+      - Security__AllowedInternalHosts=${SECURITY_ALLOWED_INTERNAL_HOSTS:-}
+      - Security__AllowInsecureS3Http=${SECURITY_ALLOW_INSECURE_S3_HTTP:-false}
       - Hangfire__WorkerCount=${HANGFIRE_WORKER_COUNT:-10}
       - TORRENT_DOWNLOAD_PATH=${TORRENT_DOWNLOAD_PATH:-/app/downloads}
       - UploadRouting__EnableFailover=${UPLOAD_ROUTING_ENABLE_FAILOVER:-true}
@@ -111,6 +118,7 @@ services:
         condition: service_healthy
     volumes:
       - downloads:/app/downloads
+      - dataprotection_keys:/app/keys
     restart: unless-stopped
 
   # Google Drive Sync Worker
@@ -123,6 +131,9 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-torrentdrive};Username=${POSTGRES_USER:-torrentdrive_user};Password=${POSTGRES_PASSWORD:-changeme}
       - Redis__ConnectionString=redis:6379
+      - Security__DataProtectionKeysPath=/app/keys
+      - Security__AllowedInternalHosts=${SECURITY_ALLOWED_INTERNAL_HOSTS:-}
+      - Security__AllowInsecureS3Http=${SECURITY_ALLOW_INSECURE_S3_HTTP:-false}
       - TORRENT_DOWNLOAD_PATH=${TORRENT_DOWNLOAD_PATH:-/app/downloads}
       - Hangfire__WorkerCount=${HANGFIRE_WORKER_COUNT:-10}
       - UploadRouting__EnableFailover=${UPLOAD_ROUTING_ENABLE_FAILOVER:-true}
@@ -144,6 +155,7 @@ services:
         condition: service_healthy
     volumes:
       - downloads:/app/downloads
+      - dataprotection_keys:/app/keys
     restart: unless-stopped
 
   # S3 Upload Worker
@@ -156,6 +168,9 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-torrentdrive};Username=${POSTGRES_USER:-torrentdrive_user};Password=${POSTGRES_PASSWORD:-changeme}
       - Redis__ConnectionString=redis:6379
+      - Security__DataProtectionKeysPath=/app/keys
+      - Security__AllowedInternalHosts=${SECURITY_ALLOWED_INTERNAL_HOSTS:-}
+      - Security__AllowInsecureS3Http=${SECURITY_ALLOW_INSECURE_S3_HTTP:-false}
       - TORRENT_DOWNLOAD_PATH=${TORRENT_DOWNLOAD_PATH:-/app/downloads}
       - Hangfire__WorkerCount=${HANGFIRE_WORKER_COUNT:-10}
       - UploadRouting__EnableFailover=${UPLOAD_ROUTING_ENABLE_FAILOVER:-true}
@@ -177,6 +192,7 @@ services:
         condition: service_healthy
     volumes:
       - downloads:/app/downloads
+      - dataprotection_keys:/app/keys
     restart: unless-stopped
 
   # Loki - Log aggregation
@@ -242,6 +258,8 @@ volumes:
   redis_data:
     driver: local
   downloads:
+    driver: local
+  dataprotection_keys:
     driver: local
   loki_data:
     driver: local
