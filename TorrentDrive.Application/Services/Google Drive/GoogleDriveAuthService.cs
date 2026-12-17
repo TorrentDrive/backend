@@ -91,42 +91,16 @@ namespace TorrentDrive.Application.Services
 
             var profileName = !string.IsNullOrWhiteSpace(request.ProfileName)
                 ? request.ProfileName.Trim()
-                : "My Google Drive";
-
-            var profile = new UserStorageProfile
-            {
-                UserId = userId,
-                ProfileName = profileName,
-                ProviderType = StorageProviderType.GoogleDrive,
-                Email = null,
-                CredentialsJson = JsonSerializer.Serialize(new GoogleDriveCredentials()),
-                IsDefault = false,
-                IsActive = true,
-                NeedsReauth = false,
-                OAuthCredentialId = credential.Id
-            };
-            await profilesService.Add(profile);
-
-            if (request.SetAsDefault)
-            {
-                await profilesService.SetDefaultProfileAsync(userId, profile.Id);
-            }
-            else
-            {
-                var hasDefault = await profilesService.HasDefaultProfile(userId);
-                if (!hasDefault)
-                    profile.IsDefault = true;
-            }
-            await profilesService.Save();
+                : null;
 
             var oauthState = new OAuthState
             {
                 UserId = userId,
-                ProfileId = profile.Id,
+                ProfileId = null,
                 ProfileName = profileName,
                 ExpiresAt = DateTime.UtcNow.AddMinutes(10),
                 OAuthCredentialId = credential.Id,
-                SetAsDefault = profile.IsDefault
+                SetAsDefault = request.SetAsDefault
             };
 
             var stateHash = await oauthStateService.GenerateStateAsync(
@@ -135,12 +109,12 @@ namespace TorrentDrive.Application.Services
             var authUrl = GoogleOAuthUrlBuilder.BuildAuthorizationUrl(
                 credential.ClientId, credential.RedirectUri, stateHash);
 
-            logger.LogInformation("Created profile {ProfileId} and started OAuth for user {UserId} with credential {CredentialId}",
-                profile.Id, userId, credential.Id);
+            logger.LogInformation("Started Google Drive OAuth connect flow for user {UserId} with credential {CredentialId}",
+                userId, credential.Id);
             return authUrl;
         }
 
-        public async Task<string> ReauthenticateAsync(int userId, int profileId)
+        public async Task<string> ReauthenticateAsync(int userId, int profileId, int? credentialId = null)
         {
             var profile = await profilesService.GetProfileBySpecAsync(userId, profileId);
             if (profile == null)
@@ -149,10 +123,11 @@ namespace TorrentDrive.Application.Services
             if (profile.ProviderType != StorageProviderType.GoogleDrive)
                 throw new ValidationException("InvalidProfile", "Profile is not a Google Drive profile");
 
-            if (!profile.OAuthCredentialId.HasValue)
+            var targetCredentialId = credentialId ?? profile.OAuthCredentialId;
+            if (!targetCredentialId.HasValue)
                 throw new BusinessRuleException("MissingCredentials", "Profile has no linked OAuth credentials. Please connect using a saved credential.");
 
-            var credential = await OAuthService.GetUserOAuthCredentialById(profile.OAuthCredentialId.Value, userId);
+            var credential = await OAuthService.GetUserOAuthCredentialById(targetCredentialId.Value, userId);
             if (credential == null)
                 throw new NotFoundException("CredentialNotFound", "Linked OAuth credential not found");
 
@@ -172,7 +147,8 @@ namespace TorrentDrive.Application.Services
             var authUrl = GoogleOAuthUrlBuilder.BuildAuthorizationUrl(
                 credential.ClientId, credential.RedirectUri, stateHash);
 
-            logger.LogInformation("Generated re-auth OAuth URL for profile {ProfileId} for user {UserId}", profileId, userId);
+            logger.LogInformation("Generated re-auth OAuth URL for profile {ProfileId} for user {UserId} with credential {CredentialId}",
+                profileId, userId, credential.Id);
             return authUrl;
         }
 
@@ -223,6 +199,8 @@ namespace TorrentDrive.Application.Services
             }
 
             UserStorageProfile profile;
+            string? fallbackRefreshToken = null;
+            var applyDefaultAfterSave = false;
 
             if (storedState.ProfileId.HasValue)
             {
@@ -237,46 +215,67 @@ namespace TorrentDrive.Application.Services
                         throw new ConflictException("DuplicateEmail", $"This Google account ({email}) is already connected to another profile.");
                 }
 
-                profile = existingProfile;
-                profile.IsActive = true;
-                profile.NeedsReauth = false;
-                profile.Email = email ?? profile.Email;
-                profile.OAuthCredentialId = credential.Id;
+                if (existingProfile.OAuthCredentialId == credential.Id)
+                    fallbackRefreshToken = TryReadRefreshToken(existingProfile.CredentialsJson);
 
-                // Fresh tokens clear the health verdict that revoked ones produced, so the
-                // profile is eligible for uploads again without waiting for a probe.
-                profile.HealthStatus = StorageHealthStatus.Healthy;
-                profile.LastHealthError = null;
-                profile.LastHealthCheckAt = DateTime.UtcNow;
-                profile.ConsecutiveFailures = 0;
+                profile = existingProfile;
+                MarkProfileHealthyAndConnected(profile, credential.Id, email);
                 await storageProfileHealthService.InvalidateAsync(profile.Id);
 
                 logger.LogInformation("Updating profile {ProfileId} with new tokens for user {UserId}", profile.Id, userId);
             }
             else
             {
-                var profileName = !string.IsNullOrWhiteSpace(storedState.ProfileName)
-                    ? storedState.ProfileName.Trim()
-                    : !string.IsNullOrEmpty(email) ? $"Google Drive ({email})" : "My Google Drive";
+                var matchingProfile = !string.IsNullOrEmpty(email)
+                    ? await profilesService.FindActiveGoogleDriveProfileByEmailAsync(userId, email)
+                    : null;
 
-                profile = new UserStorageProfile
+                if (matchingProfile != null)
                 {
-                    UserId = userId,
-                    ProfileName = profileName,
-                    ProviderType = StorageProviderType.GoogleDrive,
-                    Email = email,
-                    IsDefault = false,
-                    IsActive = true,
-                    NeedsReauth = false,
-                    OAuthCredentialId = credential.Id
-                };
-                await profilesService.AddWithoutSaveAsync(profile);
+                    if (matchingProfile.OAuthCredentialId == credential.Id)
+                        fallbackRefreshToken = TryReadRefreshToken(matchingProfile.CredentialsJson);
+
+                    profile = matchingProfile;
+                    if (!string.IsNullOrWhiteSpace(storedState.ProfileName))
+                        profile.ProfileName = storedState.ProfileName.Trim();
+
+                    MarkProfileHealthyAndConnected(profile, credential.Id, email);
+                    applyDefaultAfterSave = true;
+                    await storageProfileHealthService.InvalidateAsync(profile.Id);
+
+                    logger.LogInformation("Reconnected existing Google Drive profile {ProfileId} in place for user {UserId} with credential {CredentialId}",
+                        profile.Id, userId, credential.Id);
+                }
+                else
+                {
+                    var profileName = !string.IsNullOrWhiteSpace(storedState.ProfileName)
+                        ? storedState.ProfileName.Trim()
+                        : !string.IsNullOrEmpty(email) ? $"Google Drive ({email})" : "My Google Drive";
+
+                    profile = new UserStorageProfile
+                    {
+                        UserId = userId,
+                        ProfileName = profileName,
+                        ProviderType = StorageProviderType.GoogleDrive,
+                        Email = email,
+                        IsDefault = false,
+                        IsActive = true,
+                        NeedsReauth = false,
+                        OAuthCredentialId = credential.Id,
+                        HealthStatus = StorageHealthStatus.Healthy,
+                        LastHealthCheckAt = DateTime.UtcNow
+                    };
+                    applyDefaultAfterSave = true;
+                    await profilesService.AddWithoutSaveAsync(profile);
+                }
             }
 
             var credentials = new GoogleDriveCredentials
             {
                 AccessToken = tokenResponse.AccessToken,
-                RefreshToken = tokenResponse.RefreshToken,
+                RefreshToken = !string.IsNullOrEmpty(tokenResponse.RefreshToken)
+                    ? tokenResponse.RefreshToken
+                    : fallbackRefreshToken,
                 ExpiresAt = DateTime.UtcNow.AddSeconds(tokenResponse.ExpiresIn).ToString("O")
             };
 
@@ -284,23 +283,51 @@ namespace TorrentDrive.Application.Services
 
             await profilesService.Save();
 
-            if (!storedState.ProfileId.HasValue)
+            if (applyDefaultAfterSave)
             {
                 var hasDefault = await profilesService.HasDefaultProfile(userId);
 
-                if (!hasDefault || storedState.SetAsDefault)
+                if (storedState.SetAsDefault)
                 {
-                    if (storedState.SetAsDefault && hasDefault)
-                        await profilesService.SetDefaultProfileAsync(userId, profile.Id);
-                    else
-                        profile.IsDefault = true;
+                    await profilesService.SetDefaultProfileAsync(userId, profile.Id);
+                }
+                else if (!hasDefault)
+                {
+                    profile.IsDefault = true;
+                    await profilesService.Save();
                 }
             }
 
-            await profilesService.Save();
-
             logger.LogInformation("Google Drive OAuth completed for user {UserId}, profile {ProfileId}", userId, profile.Id);
             return profile.Id;
+        }
+
+        private static void MarkProfileHealthyAndConnected(UserStorageProfile profile, int credentialId, string? email)
+        {
+            profile.IsActive = true;
+            profile.NeedsReauth = false;
+            profile.Email = email ?? profile.Email;
+            profile.OAuthCredentialId = credentialId;
+
+            // Fresh tokens clear the health verdict that revoked ones produced, so the
+            // profile is eligible for uploads again without waiting for a probe.
+            profile.HealthStatus = StorageHealthStatus.Healthy;
+            profile.LastHealthError = null;
+            profile.LastHealthCheckAt = DateTime.UtcNow;
+            profile.ConsecutiveFailures = 0;
+        }
+
+        private static string? TryReadRefreshToken(string? credentialsJson)
+        {
+            if (string.IsNullOrEmpty(credentialsJson)) return null;
+            try
+            {
+                return JsonSerializer.Deserialize<GoogleDriveCredentials>(credentialsJson)?.RefreshToken;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static string MaskClientId(string clientId)

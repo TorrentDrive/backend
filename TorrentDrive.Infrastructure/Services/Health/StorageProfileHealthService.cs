@@ -147,6 +147,11 @@ namespace TorrentDrive.Infrastructure.Services.Health
             if (classified is { Status: StorageHealthStatus.Unhealthy })
             {
                 profile.HealthStatus = StorageHealthStatus.Unhealthy;
+                if (profile.ProviderType == StorageProviderType.GoogleDrive &&
+                    classified.Reason is "NeedsReauth" or "AccessDenied" or "AccessNotConfigured" or "NotConfigured")
+                {
+                    profile.NeedsReauth = true;
+                }
 
                 logger.LogWarning("Storage profile {ProfileId} marked Unhealthy | Reason: {Reason}",
                     profile.Id, classified.Reason);
@@ -236,7 +241,16 @@ namespace TorrentDrive.Infrastructure.Services.Health
             profile.QuotaUsedBytes = result.QuotaUsedBytes;
 
             if (result.Status == StorageHealthStatus.Healthy)
+            {
                 profile.ConsecutiveFailures = 0;
+                if (profile.ProviderType == StorageProviderType.GoogleDrive)
+                    profile.NeedsReauth = false;
+            }
+            else if (profile.ProviderType == StorageProviderType.GoogleDrive &&
+                     result.Reason is "NeedsReauth" or "AccessDenied" or "AccessNotConfigured" or "NotConfigured")
+            {
+                profile.NeedsReauth = true;
+            }
 
             try
             {

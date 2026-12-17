@@ -19,10 +19,10 @@ namespace TorrentDrive.Core.Interfaces
         Task<string> ConnectAsync(int userId, ConnectGoogleDriveRequestDto request);
 
         /// <summary>
-        /// Re-initiate OAuth consent flow for a profile whose refresh token has expired.
-        /// Uses the linked OAuthCredential — user does not need to re-enter them.
+        /// Re-initiate OAuth consent flow for an existing Google Drive profile.
+        /// Uses <paramref name="credentialId"/> when provided, otherwise the profile's linked OAuthCredential.
         /// </summary>
-        Task<string> ReauthenticateAsync(int userId, int profileId);
+        Task<string> ReauthenticateAsync(int userId, int profileId, int? credentialId = null);
 
         /// <summary>
         /// Handle OAuth callback, exchange code for tokens, and update the storage profile.

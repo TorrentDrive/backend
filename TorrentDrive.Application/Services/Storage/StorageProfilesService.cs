@@ -28,6 +28,7 @@ namespace TorrentDrive.Application.Services.Storage
                     IsActive = p.IsActive,
                     NeedsReauth = p.NeedsReauth,
                     IsConfigured = IsProfileConfigured(p),
+                    OAuthCredentialId = p.OAuthCredentialId,
                     HealthStatus = p.HealthStatus,
                     IsUsable = IsUsable(p),
                     HealthMessage = p.LastHealthError,
@@ -57,6 +58,7 @@ namespace TorrentDrive.Application.Services.Storage
                 IsActive = profile.IsActive,
                 NeedsReauth = profile.NeedsReauth,
                 IsConfigured = IsProfileConfigured(profile),
+                OAuthCredentialId = profile.OAuthCredentialId,
                 HealthStatus = profile.HealthStatus,
                 IsUsable = IsUsable(profile),
                 HealthMessage = profile.LastHealthError,
@@ -98,15 +100,14 @@ namespace TorrentDrive.Application.Services.Storage
             if (!profile.IsActive)
                 throw new ConflictException("AlreadyDisconnected", "Storage profile is already disconnected");
 
-            var activeJobs = await jobService.GetActiveJobsByStorageProfileIdAsync(profile.Id);
+            var replacement = await RerouteOrRejectActiveJobsAsync(userId, profile, "disconnect");
 
-            if (activeJobs != null && activeJobs.Any())
-                throw new BusinessRuleException("ProfileInUse", "Cannot disconnect profile while there are active jobs using it");
-
+            var wasDefault = profile.IsDefault;
             profile.IsActive = false;
+            profile.IsDefault = false;
 
-            if (profile.IsDefault)
-                profile.IsDefault = false;
+            if (wasDefault && replacement != null)
+                replacement.IsDefault = true;
 
             await unitOfWork.Complete();
         }
@@ -118,15 +119,68 @@ namespace TorrentDrive.Application.Services.Storage
             if (profile == null)
                 throw new NotFoundException("ProfileNotFound", "Storage profile not found");
 
-            var activeJobs = await jobService.GetActiveJobsByStorageProfileIdAsync(profileId);
-            if (activeJobs != null && activeJobs.Any())
-                throw new BusinessRuleException("ProfileInUse", "Cannot delete profile while there are active jobs using it");
+            var replacement = await RerouteOrRejectActiveJobsAsync(userId, profile, "delete");
 
+            var wasDefault = profile.IsDefault;
             profile.IsActive = false;
-            if (profile.IsDefault)
-                profile.IsDefault = false;
+            profile.IsDefault = false;
+
+            if (wasDefault && replacement != null)
+                replacement.IsDefault = true;
 
             await unitOfWork.Complete();
+        }
+
+        private async Task<UserStorageProfile?> RerouteOrRejectActiveJobsAsync(int userId, UserStorageProfile profile, string verb)
+        {
+            var activeJobs = await jobService.GetActiveJobsByStorageProfileIdAsync(profile.Id);
+            if (activeJobs == null || activeJobs.Count == 0)
+                return null;
+
+            var uploadingCount = activeJobs.Count(j => j.Status == JobStatus.UPLOADING);
+            if (uploadingCount > 0)
+            {
+                throw new BusinessRuleException(
+                    "ProfileInUse",
+                    $"Cannot {verb} \"{profile.ProfileName}\" while {uploadingCount} job(s) are actively uploading to it. Wait for the upload to finish or cancel the job first.");
+            }
+
+            var pinnedCount = activeJobs.Count(j => !j.AllowStorageFailover);
+            if (pinnedCount > 0)
+            {
+                throw new BusinessRuleException(
+                    "ProfileInUse",
+                    $"Cannot {verb} \"{profile.ProfileName}\" while {pinnedCount} active job(s) are pinned to it. Unpin or reassign those jobs first.");
+            }
+
+            var candidates = await unitOfWork.Repository<UserStorageProfile>().ListAsync(
+                p => p.UserId == userId
+                     && p.Id != profile.Id
+                     && p.IsActive
+                     && p.ProviderType == profile.ProviderType);
+
+            var replacement = candidates
+                .Where(p => IsUsable(p) && IsProfileConfigured(p))
+                .OrderBy(p => p.IsDefault ? 0 : 1)
+                .ThenBy(p => p.HealthStatus == StorageHealthStatus.Healthy ? 0 : 1)
+                .ThenBy(p => p.CreatedAt)
+                .FirstOrDefault();
+
+            if (replacement == null)
+            {
+                throw new BusinessRuleException(
+                    "ProfileInUse",
+                    $"Cannot {verb} \"{profile.ProfileName}\" while {activeJobs.Count} active job(s) are assigned to it and no other healthy {profile.ProviderType} profile is connected. Reconnect this profile in place, or connect another {profile.ProviderType} profile first.");
+            }
+
+            foreach (var job in activeJobs)
+            {
+                job.OriginalStorageProfileId ??= job.StorageProfileId;
+                job.StorageProfileId = replacement.Id;
+                job.LastRouteReason = StorageRouteReason.FailoverInactive;
+            }
+
+            return replacement;
         }
 
         public async Task<UserStorageProfile?> GetDefaultStorageProfileAsync(int userId)
@@ -172,6 +226,17 @@ namespace TorrentDrive.Application.Services.Storage
             return activeOnly
                 ? await unitOfWork.Repository<UserStorageProfile>().FirstOrDefaultAsync(p => p.Id == profileId && p.UserId == userId && p.IsActive)
                 : await unitOfWork.Repository<UserStorageProfile>().FirstOrDefaultAsync(p => p.Id == profileId && p.UserId == userId);
+        }
+
+        public async Task<UserStorageProfile?> FindActiveGoogleDriveProfileByEmailAsync(int userId, string email)
+        {
+            var normalized = email.ToLower();
+            return await unitOfWork.Repository<UserStorageProfile>().FirstOrDefaultAsync(
+                p => p.UserId == userId
+                     && p.ProviderType == StorageProviderType.GoogleDrive
+                     && p.IsActive
+                     && p.Email != null
+                     && p.Email.ToLower() == normalized);
         }
 
         public async Task<bool> HasDuplicateEmailAsync(int userId, int excludeProfileId, string email)

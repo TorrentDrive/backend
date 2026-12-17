@@ -15,6 +15,7 @@ namespace TorrentDrive.Core.Interfaces
         Task<UserStorageProfile> Add(UserStorageProfile userStorageProfile);
         Task<UserStorageProfile?> GetDefaultStorageProfileAsync(int userId);
         Task<UserStorageProfile?> GetProfileBySpecAsync(int userId, int profileId, bool activeOnly = true);
+        Task<UserStorageProfile?> FindActiveGoogleDriveProfileByEmailAsync(int userId, string email);
         Task<bool> HasDuplicateEmailAsync(int userId, int excludeProfileId, string email);
         Task<UserStorageProfile> AddWithoutSaveAsync(UserStorageProfile profile);
     }

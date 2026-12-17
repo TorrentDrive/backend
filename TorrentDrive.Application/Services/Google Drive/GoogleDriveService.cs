@@ -25,8 +25,8 @@ namespace TorrentDrive.Application.Services.Google_Drive
         public Task<string> ConnectAsync(int userId, ConnectGoogleDriveRequestDto request)
             => googleDriveAuthService.ConnectAsync(userId, request);
 
-        public Task<string> ReauthenticateAsync(int userId, int profileId)
-            => googleDriveAuthService.ReauthenticateAsync(userId, profileId);
+        public Task<string> ReauthenticateAsync(int userId, int profileId, int? credentialId = null)
+            => googleDriveAuthService.ReauthenticateAsync(userId, profileId, credentialId);
 
         public async Task<string> GetGoogleCallback(string code, string state, string? frontendOrigin = null)
         {
@@ -42,6 +42,7 @@ namespace TorrentDrive.Application.Services.Google_Drive
             }
             catch (DomainException ex)
             {
+                logger.LogWarning("Google OAuth callback rejected | Code: {ErrorCode} | Message: {Message}", ex.Code, ex.Message);
                 return $"{redirectBase}?error={HttpUtility.UrlEncode(ex.Code)}&message={HttpUtility.UrlEncode(ex.Message)}";
             }
             catch (Exception ex)

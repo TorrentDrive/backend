@@ -68,13 +68,36 @@ namespace TorrentDrive.Infrastructure.Services.Health
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
                     var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                    var isQuota = body.Contains("storageQuotaExceeded", StringComparison.OrdinalIgnoreCase);
+                    logger.LogWarning("Google Drive about call rejected | ProfileId: {ProfileId} | Status: {Status} | Body: {Body}",
+                        profile.Id, response.StatusCode, Truncate(body));
+
+                    if (body.Contains("storageQuotaExceeded", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return StorageProbeResult.Unhealthy(
+                            "QuotaExceeded",
+                            "Google Drive is out of storage.",
+                            requiresUserAction: true);
+                    }
+
+                    if (body.Contains("rateLimitExceeded", StringComparison.OrdinalIgnoreCase) ||
+                        body.Contains("userRateLimitExceeded", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return StorageProbeResult.Degraded(
+                            "RateLimited",
+                            "Google Drive temporarily rate-limited this check.");
+                    }
+
+                    if (body.Contains("accessNotConfigured", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return StorageProbeResult.Unhealthy(
+                            "AccessNotConfigured",
+                            "Google Drive API is not enabled in the linked Google Cloud project. Enable it in Google Cloud Console or reconnect with another OAuth app.",
+                            requiresUserAction: true);
+                    }
 
                     return StorageProbeResult.Unhealthy(
-                        isQuota ? "QuotaExceeded" : "AccessDenied",
-                        isQuota
-                            ? "Google Drive is out of storage."
-                            : "Google Drive rejected the credentials for this account.",
+                        "AccessDenied",
+                        "Google Drive rejected the credentials for this account. Reconnect this account to restore access.",
                         requiresUserAction: true);
                 }
 

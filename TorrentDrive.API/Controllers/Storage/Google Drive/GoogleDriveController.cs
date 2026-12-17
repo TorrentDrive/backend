@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using TorrentDrive.Core.DTOs.Storage;
 using TorrentDrive.Core.DTOs.Storage.GoogleDrive;
 using TorrentDrive.Core.Interfaces;
@@ -49,13 +50,15 @@ namespace TorrentDrive.API.Controllers.Storage
         }
 
         /// <summary>
-        /// Re-initiate OAuth consent flow for a profile whose refresh token has expired.
-        /// Uses the linked OAuthCredential — user does not need to re-enter credentials.
+        /// Re-initiate OAuth consent flow for an existing Google Drive profile.
+        /// Accepts an optional credentialId to switch OAuth app credentials in place.
         /// </summary>
         [HttpPost("{profileId:int}/reauthenticate")]
-        public async Task<IActionResult> Reauthenticate(int profileId)
+        public async Task<IActionResult> Reauthenticate(
+            int profileId,
+            [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReauthenticateGoogleDriveRequestDto? request = null)
         {
-            var url = await googleDriveService.ReauthenticateAsync(UserId, profileId);
+            var url = await googleDriveService.ReauthenticateAsync(UserId, profileId, request?.CredentialId);
             return Ok(new GoogleDriveAuthResponse { AuthorizationUrl = url });
         }
 
