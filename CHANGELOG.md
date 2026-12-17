@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.8.0] - 2026-12-17
+
+* feat(security): harden outbound requests, sessions and stored credentials (bf44379)
+
 ## [2.7.4] - 2026-11-12
 
 * Rebuild combined image with TorrentDrive/frontend v2.9.1
